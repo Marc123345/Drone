@@ -175,15 +175,27 @@ export function createBackdropMaterial() {
   return new THREE.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    uniforms: { uCenter: { value: new THREE.Vector2(0.62, 0.52) }, uAspect: { value: 1 } },
+    uniforms: {
+      uCenter: { value: new THREE.Vector2(0.62, 0.52) },
+      uAspect: { value: 1 },
+      uMap: { value: null as THREE.Texture | null },
+      uImgAspect: { value: 16 / 9 },
+      uMix: { value: 0 },
+      uStrength: { value: 0.6 },
+    },
     vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}`,
-    fragmentShader: `uniform vec2 uCenter;uniform float uAspect;varying vec2 vUv;
+    fragmentShader: `uniform vec2 uCenter;uniform float uAspect;uniform sampler2D uMap;uniform float uImgAspect;uniform float uMix;uniform float uStrength;varying vec2 vUv;
 void main(){vec2 d=vUv-uCenter;d.x*=uAspect;float r=length(d);
 vec3 core=vec3(.085,.096,.108);vec3 edge=vec3(.031,.039,.047);
-vec3 c=mix(core,edge,smoothstep(.0,.85,r));
+vec3 c=pow(max(mix(core,edge,smoothstep(.0,.85,r)),0.),vec3(2.2)); // authored in sRGB, output linear
+// Photo backdrop, scaled to cover the viewport like CSS background-size: cover.
+vec2 uv=vUv-.5;
+if(uAspect>uImgAspect) uv.y*=uImgAspect/uAspect; else uv.x*=uAspect/uImgAspect;
+vec3 img=texture2D(uMap,uv+.5).rgb*uStrength;
+c=mix(c,img,uMix);
 float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
-c+=(n-.5)*.006;
-gl_FragColor=vec4(pow(max(c,0.),vec3(2.2)),1.); // authored in sRGB, output linear
+c+=(n-.5)*.002;
+gl_FragColor=vec4(c,1.);
 #include <colorspace_fragment>
 }`,
   });

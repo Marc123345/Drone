@@ -3,12 +3,14 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { useProgress } from '@react-three/drei';
 import { assembly, BUILD_LAYERS, flight, input, intro, scroll } from './scene/state';
 import { FallbackStage } from './FallbackStage';
 import type { Tier } from './scene/Scene';
 
-const Scene = dynamic(() => import('./scene/Scene'), { ssr: false });
+const loadScene = () => import('./scene/Scene');
+// Start fetching the 3D bundle as soon as this module runs, not after the tier check re-renders.
+if (typeof window !== 'undefined') void loadScene();
+const Scene = dynamic(loadScene, { ssr: false });
 
 const QUOTE_URL = 'https://tronix3d.com/get-a-quote';
 const SITE_URL = 'https://tronix3d.com/';
@@ -27,11 +29,29 @@ function detectTier(): FullTier {
   return 'full';
 }
 
+/** Timeline marks (s) where each caption step starts; the last entry is the end of step 03. */
+const STEP_TIMES = [0, 3.0, 4.7, 6.3];
+const STEPS = [
+  { n: '01', title: 'Print', body: 'One-piece frame, printed layer by layer.' },
+  { n: '02', title: 'Assemble', body: 'Motors, electronics and battery bolt on.' },
+  { n: '03', title: 'Fly', body: 'Lighter airframe, ready for the mission.' },
+];
+
+/** Fills each caption's progress bar from the timeline clock (no React re-render per frame). */
+function paintSteps(list: HTMLOListElement | null, t: number) {
+  list?.querySelectorAll<HTMLLIElement>('.step').forEach((li, i) => {
+    const f = Math.min(1, Math.max(0, (t - STEP_TIMES[i]) / (STEP_TIMES[i + 1] - STEP_TIMES[i])));
+    li.style.setProperty('--p', f.toFixed(3));
+    li.classList.toggle('is-active', f > 0 && f < 1);
+    li.classList.toggle('is-done', f >= 1);
+  });
+}
+
 /** Camera + part pose for the finished hero shot, per layout. */
 function heroPose(mobile: boolean) {
   return mobile
     ? { camX: 0, camY: 0.5, camZ: 15, tX: 0.2, tY: 3.25, tZ: 0, yaw: -0.62, pitch: 0.42, roll: 0 }
-    : { camX: 0, camY: 0.5, camZ: 11.2, tX: -1.05, tY: 0.3, tZ: 0, yaw: -0.62, pitch: 0.42, roll: 0 };
+    : { camX: 0, camY: 0.5, camZ: 11.4, tX: -1.4, tY: 0.2, tZ: 0, yaw: -0.62, pitch: 0.42, roll: 0 };
 }
 
 export default function HeroExperience() {
@@ -45,10 +65,10 @@ export default function HeroExperience() {
   const [ready, setReady] = useState(false);
   const [building, setBuilding] = useState(false);
   const [exploded, setExploded] = useState(false);
-  const [hotspots, setHotspots] = useState(true);
   const [activeHotspot, setActiveHotspot] = useState<string | null>(null);
   const [inView, setInView] = useState(true);
-  const { progress } = useProgress();
+  const [progress, setProgress] = useState(0);
+  const stepsEl = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     const rm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -75,6 +95,7 @@ export default function HeroExperience() {
    */
   const playBuild = useCallback(() => {
     buildTl.current?.kill();
+    input.dragYaw = 0; input.dragPitch = 0;
     setExploded(false);
     setActiveHotspot(null);
     const mobile = innerWidth <= 760;
@@ -82,6 +103,7 @@ export default function HeroExperience() {
 
     if (reducedMotion) {
       gsap.set(scroll, { ...pose, reveal: 1, ghost: 0, slice: 0, plate: 0, build: 1, layers: 0, spin: 0 });
+      paintSteps(stepsEl.current, STEP_TIMES[3]);
       gsap.set(intro, { reveal: 1, ghost: 0, dolly: 0 });
       gsap.set(assembly, { fit: 1 });
       gsap.set(flight, { spin: 0, hover: 0 });
@@ -102,18 +124,18 @@ export default function HeroExperience() {
     });
 
     const tl = gsap.timeline({ defaults: { ease: 'power2.inOut' }, onComplete: () => setBuilding(false) });
-    // Layer formation with a slow orbit around the build plate.
-    tl.to(scroll, { build: 1, duration: 3.6, ease: 'none' }, 0.5)
-      .to(scroll, { camX: mobile ? -2.6 : -4.2, camY: 1.6, camZ: mobile ? 11.5 : 12, yaw: 0.05, duration: 3.6, ease: 'sine.inOut' }, 0.3)
-      // Finish: hologram and plate fall away, layer lines polish out, camera settles on the hero shot.
-      .to(scroll, { ghost: 0, slice: 0, plate: 0, duration: 0.9 }, 3.9)
-      .to(scroll, { layers: 0, duration: 1.2, ease: 'power1.out' }, 4.1)
-      .to(scroll, { ...pose, duration: 1.8, ease: 'power3.inOut' }, 3.9)
-      // Motors, electronics, battery and props aren't printed: they fit once the frame comes off the plate.
-      .to(assembly, { fit: 1, duration: 2.0, ease: 'power1.inOut' }, 4.5)
-      // Then it comes alive: props spin up and it lifts into a hover.
-      .to(flight, { spin: 1, duration: 1.0, ease: 'power2.in' }, 6.4)
-      .to(flight, { hover: 1, duration: 1.6, ease: 'power2.inOut' }, 6.9);
+    // 01 Print: layer formation with a slow orbit around the build plate.
+    tl.to(scroll, { build: 1, duration: 2.6, ease: 'none' }, 0.3)
+      .to(scroll, { camX: mobile ? -2.6 : -4.2, camY: 1.6, camZ: mobile ? 11.5 : 12, yaw: 0.05, duration: 2.8, ease: 'sine.inOut' }, 0.2)
+      .to(scroll, { ghost: 0, slice: 0, plate: 0, duration: 0.7 }, 2.7)
+      .to(scroll, { layers: 0, duration: 1.0, ease: 'power1.out' }, 2.9)
+      .to(scroll, { ...pose, duration: 1.6, ease: 'power3.inOut' }, 2.7)
+      // 02 Assemble: bought-in hardware fits once the frame comes off the plate.
+      .to(assembly, { fit: 1, duration: 1.7, ease: 'power1.inOut' }, STEP_TIMES[1])
+      // 03 Fly: props spin up, it lifts into a hover, then slowly turns to show every side.
+      .to(flight, { spin: 1, duration: 0.8, ease: 'power2.in' }, STEP_TIMES[2])
+      .to(flight, { hover: 1, duration: 1.3, ease: 'power2.inOut' }, STEP_TIMES[2] + 0.3)
+      .to(scroll, { spin: 0.14, duration: 1.5, ease: 'power1.in' }, STEP_TIMES[3] - 0.4);
     buildTl.current = tl;
     if (process.env.NODE_ENV !== 'production') (window as unknown as { __build: gsap.core.Timeline }).__build = tl;
   }, [reducedMotion]);
@@ -129,6 +151,16 @@ export default function HeroExperience() {
     const on = () => { if (!buildTl.current?.isActive()) gsap.to(scroll, { ...heroPose(mq.matches), duration: 0.8 }); };
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
+  }, []);
+
+  // Static tier has no timeline: show every step as complete.
+  useEffect(() => { if (tier === 'static') paintSteps(stepsEl.current, STEP_TIMES[3]); }, [tier]);
+
+  // Step captions follow the timeline: 01 Print → 02 Assemble → 03 Fly.
+  useEffect(() => {
+    const tick = () => { const tl = buildTl.current; if (tl) paintSteps(stepsEl.current, tl.isActive() || tl.progress() < 1 ? tl.time() : STEP_TIMES[3]); };
+    gsap.ticker.add(tick);
+    return () => gsap.ticker.remove(tick);
   }, []);
 
   // Live build readout.
@@ -176,22 +208,7 @@ export default function HeroExperience() {
     };
   }, []);
 
-  const resetView = () => { gsap.to(input, { dragYaw: 0, dragPitch: 0, duration: 0.9, ease: 'power3.inOut' }); };
-
-  const onStageKey = (e: React.KeyboardEvent) => {
-    const step = 0.15;
-    if (e.key === 'ArrowLeft') input.dragYaw -= step;
-    else if (e.key === 'ArrowRight') input.dragYaw += step;
-    else if (e.key === 'ArrowUp') input.dragPitch = Math.max(-0.9, input.dragPitch - step);
-    else if (e.key === 'ArrowDown') input.dragPitch = Math.min(0.9, input.dragPitch + step);
-    else if (e.key.toLowerCase() === 'e') setExploded((x) => !x);
-    else if (e.key === '0') resetView();
-    else return;
-    e.preventDefault();
-  };
-
   const is3D = tier === 'full' || tier === 'lite';
-  const controlsOn = is3D && ready && !building;
 
   return (
     <>
@@ -202,13 +219,12 @@ export default function HeroExperience() {
           <a href={SITE_URL}>Industries</a>
           <a href="https://tronix3d.com/about-us/">Company</a>
         </nav>
-        <a className="btn btn-ghost header-cta" href={QUOTE_URL}>Start your project <Arrow /></a>
       </header>
 
       <section
         ref={stage}
-        className={`hero-stage ${ready || tier === 'static' ? 'is-ready' : ''} ${exploded ? 'is-exploded' : ''} ${building ? 'is-building' : ''}`}
-        aria-label="Tronix3D: engineering beyond limits"
+        className={`hero-stage ${tier ? 'is-ready' : ''} ${ready || tier === 'static' ? 'is-gl-ready' : ''} ${building ? 'is-building' : ''}`}
+        aria-label="Tronix3D: from powder to flight"
       >
         <div className="stage-gl">
           {is3D && (
@@ -216,11 +232,12 @@ export default function HeroExperience() {
               tier={tier as Tier}
               active={inView}
               exploded={exploded}
-              showHotspots={hotspots && controlsOn}
+              showHotspots={false}
               activeHotspot={activeHotspot}
               onHotspot={setActiveHotspot}
               reducedMotion={reducedMotion}
               onReady={() => setReady(true)}
+              onProgress={setProgress}
               onContextLost={() => setTier('static')}
             />
           )}
@@ -255,39 +272,32 @@ export default function HeroExperience() {
         <div className="hero-copy">
           <p className="eyebrow mono">Additive manufacturing for defense &amp; UAS <span>·</span> Pittsburgh, PA</p>
           <h1 className="display" data-gl-headline>
-            <span className="line"><span>Engineering</span></span>
-            <span className="line"><span>beyond limits.</span></span>
+            <span className="line"><span>From powder</span></span>
+            <span className="line"><span>to flight.</span></span>
           </h1>
-          <p className="lede">Drone airframe parts, printed in Pittsburgh: lighter, stronger and ready to fly, from prototype to production.</p>
+          <p className="lede">We 3D print drone frames and airframe parts for defense and UAS teams. One-piece designs, fewer fasteners, lighter builds.</p>
           <div className="actions">
             <a className="btn btn-primary" href={QUOTE_URL}>Start your project <Arrow /></a>
-            <a className="btn btn-link" href={SITE_URL}>Explore our capabilities</a>
           </div>
         </div>
 
-        {is3D && (
-          <div className={`inspect ${controlsOn ? 'is-on' : ''}`} role="group" aria-label="Inspect the component">
-            <div className="seg" role="group" aria-label="Assembly view">
-              <button type="button" aria-pressed={!exploded} onClick={() => setExploded(false)}>Assembled</button>
-              <button type="button" aria-pressed={exploded} onClick={() => setExploded(true)}>Exploded</button>
-            </div>
-            <button type="button" className="icon-btn" aria-pressed={hotspots} onClick={() => setHotspots((h) => !h)} title="Toggle annotations">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8.5" strokeDasharray="2 3" /></svg>
-              <span className="sr-only">Annotations</span>
+        <div className="story">
+          <ol className="steps" ref={stepsEl} aria-label="What you are watching">
+            {STEPS.map((st) => (
+              <li key={st.n} className="step">
+                <span className="step-bar" aria-hidden><span /></span>
+                <span className="step-head mono"><span className="step-n">{st.n}</span> {st.title}</span>
+                <span className="step-body">{st.body}</span>
+              </li>
+            ))}
+          </ol>
+          {is3D && !reducedMotion && (
+            <button type="button" className="replay mono" onClick={playBuild} disabled={!ready}>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7" /></svg>
+              Replay
             </button>
-            <button type="button" className="icon-btn" onClick={playBuild} title="Replay build">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M4 20h16M6 16h12M8 12h8M10 8h4" /></svg>
-              <span className="sr-only">Replay build</span>
-            </button>
-            <button type="button" className="icon-btn" onClick={resetView} title="Reset view">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7" /></svg>
-              <span className="sr-only">Reset view</span>
-            </button>
-            <button type="button" className="hint mono" onKeyDown={onStageKey} aria-label="Rotate the component: focus here and use arrow keys. E toggles the exploded view, 0 resets.">
-              Drag to inspect <span className="dim">· ← → keys</span>
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </section>
     </>
   );

@@ -55,11 +55,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .btn-link:hover { border-color: var(--signal); color: #ffd2c2; }
 
 /* ---------- Hero ---------- */
-.hero-stage { position: relative; height: 100svh; min-height: 620px; overflow: hidden; touch-action: pan-y; cursor: grab; isolation: isolate; }
+.hero-stage { position: relative; height: 100svh; min-height: 620px; overflow: hidden; touch-action: pan-y; cursor: grab; isolation: isolate; background: #080a0c url("https://ik.imagekit.io/qcvroy8xpd/49a68260-acfd-4d36-89e6-bf55d57b39d2.png?tr=w-1920,f-webp,q-78") center / cover no-repeat; }
 .hero-stage.is-dragging { cursor: grabbing; }
 .stage-gl, .hero-canvas { position: absolute !important; inset: 0; }
 .stage-gl { opacity: 0; transition: opacity 1.2s ease; }
-.is-ready .stage-gl { opacity: 1; }
+.is-gl-ready .stage-gl { opacity: 1; }
 
 .loader { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 14px; color: var(--titanium); z-index: 5; }
 .loader-bar { width: 120px; height: 1px; background: var(--line); overflow: hidden; }
@@ -76,11 +76,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .fig span:first-child { color: var(--signal); }
 
 /* ---------- Hero copy ---------- */
-.hero-copy { position: absolute; left: var(--gutter); right: var(--gutter); bottom: clamp(48px, 8vh, 110px); z-index: 4; pointer-events: none; transition: opacity 0.7s var(--ease), transform 0.9s var(--ease); }
+.hero-copy { position: absolute; left: var(--gutter); width: min(50vw, 760px); top: 50%; transform: translateY(-46%); bottom: auto; z-index: 4; pointer-events: none; transition: opacity 0.7s var(--ease), transform 0.9s var(--ease); }
 .hero-copy a { pointer-events: auto; }
 .eyebrow { color: var(--titanium); margin: 0 0 28px; }
 .eyebrow span { color: var(--signal); padding: 0 6px; }
-.display { margin: 0 0 30px; font-size: clamp(56px, 11.4vw, 220px); line-height: 0.86; font-weight: 600; letter-spacing: -0.062em; white-space: nowrap; }
+.display { margin: 0 0 30px; font-family: var(--font-display), var(--font-geist-sans), sans-serif; font-size: clamp(40px, 5.6vw, 108px); line-height: 0.94; font-weight: 400; letter-spacing: -0.01em; white-space: nowrap; }
 /* Once WebGL paints the headline behind the part, the DOM copy stays for layout, selection and screen readers. */
 .display.is-gl { color: transparent; }
 .display.is-gl ::selection { color: #fff; background: rgb(255 87 34 / 0.5); }
@@ -133,25 +133,47 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .fallback img { width: min(54vw, 72vh); height: auto; user-select: none; -webkit-user-drag: none; }
 
 /* ---------- Responsive ---------- */
+/* Step captions: the sequence narrates itself, no controls needed. */
+.story { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 44px; z-index: 5; display: flex; align-items: flex-end; gap: 28px; opacity: 0; transition: opacity 0.8s 0.5s; }
+.is-ready .story { opacity: 1; }
+.steps { list-style: none; margin: 0 0 0 auto; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 22px; }
+.step { --p: 0; display: grid; gap: 8px; color: var(--titanium); transition: color 0.4s; }
+.step-bar { height: 2px; background: rgb(167 173 181 / 0.22); overflow: hidden; }
+.step-bar span { display: block; height: 100%; background: var(--signal); transform-origin: left; transform: scaleX(var(--p)); }
+.step-head { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: rgb(167 173 181 / 0.6); transition: color 0.4s; }
+.step-n { color: var(--signal); margin-right: 4px; }
+.step-body { font-size: 14px; line-height: 1.45; color: rgb(196 201 206 / 0.55); transition: color 0.4s; }
+.step.is-active .step-head, .step.is-done .step-head { color: var(--white); }
+.step.is-active .step-body, .step.is-done .step-body { color: #c4c9ce; }
+.replay { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--line); color: var(--titanium); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; background: transparent; cursor: pointer; transition: color 0.3s, border-color 0.3s; }
+.replay:hover:not(:disabled) { color: var(--white); border-color: var(--titanium); }
+.replay:disabled { opacity: 0.4; cursor: default; }
+.replay:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
 @media (max-width: 1100px) {
   .site-nav { display: none; }
-  .hero-copy { right: var(--gutter); }
+  .hero-copy { width: 54vw; }
 }
 @media (max-width: 760px) {
+  .hero-stage { background-image: url("https://ik.imagekit.io/qcvroy8xpd/49a68260-acfd-4d36-89e6-bf55d57b39d2.png?tr=w-900,f-webp,q-78"); }
   .site-header { height: 68px; }
   .brand { font-size: 23px; }
   .header-cta { min-height: 40px; padding: 0 12px; gap: 10px; font-size: 14px; }
   .frame { inset: 76px 14px 14px; }
   .fig { display: none; }
-  .hero-copy { left: 20px; right: 20px; width: auto; top: 96px; bottom: auto; }
+  .hero-copy { left: 20px; right: 20px; width: auto; top: 96px; bottom: auto; transform: none; }
   .eyebrow { margin-bottom: 18px; font-size: 12px; }
-  .display { font-size: clamp(44px, 13.4vw, 60px); margin-bottom: 18px; }
+  .display { font-size: clamp(32px, 9.4vw, 44px); margin-bottom: 18px; }
   .display .line:nth-child(2) { padding-left: 0; }
   .lede { font-size: 17px; margin-bottom: 24px; }
   .actions { gap: 18px; }
   .btn-primary { gap: 14px; min-height: 50px; padding: 0 16px; font-size: 15px; }
-  .readout { top: auto; bottom: 28px; right: 20px; }
-  .readout > div:first-child { font-size: 18px; }
+  .readout { display: none; }
+  .story { left: 20px; right: 20px; bottom: 26px; gap: 12px; }
+  .steps { margin: 0; flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .step-body { display: none; }
+  .step-head { font-size: 11px; }
+  .replay { height: 32px; padding: 0 10px; }
   .inspect { left: 20px; right: 20px; bottom: 24px; }
   .icon-btn { width: 44px; height: 44px; }
   .seg button { padding: 0 12px; }

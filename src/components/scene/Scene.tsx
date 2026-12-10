@@ -3,11 +3,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei';
-import { EffectComposer, Bloom, N8AO, Vignette, ToneMapping } from '@react-three/postprocessing';
-import { ToneMappingMode } from 'postprocessing';
+import { StudioEnv } from './StudioEnv';
+import { Effects } from './Effects';
 import { Part } from './Part';
 import { Headline } from './Headline';
+import { backdropUrl } from '../backdrop';
 import { createBackdropMaterial } from './materials';
 import { input, intro, scroll, focus } from './state';
 
@@ -22,6 +22,7 @@ type Props = {
   onHotspot: (id: string | null) => void;
   reducedMotion: boolean;
   onReady: () => void;
+  onProgress?: (p: number) => void;
   onContextLost: () => void;
 };
 
@@ -63,7 +64,21 @@ function CameraRig() {
 function Backdrop() {
   const mat = useMemo(createBackdropMaterial, []);
   const { size } = useThree();
-  useFrame(() => {
+  // Loads outside Suspense so the photo never delays the drone; it fades in when ready.
+  useEffect(() => {
+    let tex: THREE.Texture | null = null;
+    new THREE.TextureLoader().setCrossOrigin('anonymous').load(backdropUrl(innerWidth * Math.min(devicePixelRatio || 1, 2)), (t) => {
+      tex = t;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.minFilter = THREE.LinearFilter;
+      t.generateMipmaps = false;
+      mat.uniforms.uMap.value = t;
+      mat.uniforms.uImgAspect.value = t.image.width / t.image.height;
+    });
+    return () => { tex?.dispose(); };
+  }, [mat]);
+  useFrame((_, dt) => {
+    if (mat.uniforms.uMap.value) mat.uniforms.uMix.value = Math.min(1, mat.uniforms.uMix.value + dt / 0.8);
     mat.uniforms.uAspect.value = size.width / size.height;
     mat.uniforms.uCenter.value.set(size.width < 760 ? 0.5 : 0.64, size.width < 760 ? 0.42 : 0.52);
   });
@@ -75,10 +90,42 @@ function Backdrop() {
   );
 }
 
+/** Reports model download progress to the DOM loader. */
+function ProgressReporter({ onProgress }: { onProgress?: (p: number) => void }) {
+  useEffect(() => {
+    const m = THREE.DefaultLoadingManager;
+    m.onProgress = (_url, loaded, total) => onProgress?.((loaded / Math.max(total, 1)) * 100);
+    return () => { m.onProgress = () => {}; };
+  }, [onProgress]);
+  return null;
+}
+
+/** Drops to the lite path once if the frame rate stays low for ~2s after the intro settles in. */
+function FrameBudget({ onDecline }: { onDecline: () => void }) {
+  const st = useRef({ t: 0, frames: 0, slow: 0, warm: 0, done: false });
+  useFrame((_, dt) => {
+    const s = st.current;
+    if (s.done) return;
+    s.warm += dt;
+    if (s.warm < 2) return; // ignore shader compiles and the first frames
+    s.t += dt; s.frames++;
+    if (s.t < 0.5) return;
+    const fps = s.frames / s.t;
+    s.t = 0; s.frames = 0;
+    s.slow = fps < 38 ? s.slow + 1 : 0;
+    if (s.slow >= 4) { s.done = true; onDecline(); }
+  });
+  return null;
+}
+
+/** Compiles every shader off the main thread where supported, then reveals: no stutter on the first frames. */
 function ReadySignal({ onReady }: { onReady: () => void }) {
   const fired = useRef(false);
+  const { gl, scene, camera } = useThree();
   useFrame(() => {
-    if (!fired.current) { fired.current = true; requestAnimationFrame(onReady); }
+    if (fired.current) return;
+    fired.current = true;
+    gl.compileAsync(scene, camera).catch(() => {}).finally(() => requestAnimationFrame(onReady));
   });
   return null;
 }
@@ -103,17 +150,6 @@ function CursorLight({ reducedMotion }: { reducedMotion: boolean }) {
 }
 
 /** Polished floor far below the part: soft, blurred reflection that fades into the dark. */
-function Studio({ lite }: { lite: boolean }) {
-  return (
-    <Environment files="/hdri/studio_small_09_1k.hdr" resolution={lite ? 256 : 512} environmentIntensity={0.7}>
-      <Lightformer form="rect" intensity={4} color="#ffffff" position={[-4, 3, 3]} scale={[3, 5, 1]} target={[0, 0, 0]} />
-      <Lightformer form="rect" intensity={1.6} color="#dfe6ee" position={[5, 1, -2]} scale={[2, 8, 1]} target={[0, 0, 0]} />
-      <Lightformer form="ring" intensity={0.6} color="#cfd8e3" position={[0, -4, 2]} scale={2.5} target={[0, 0, 0]} />
-      <Lightformer form="rect" intensity={0.8} color="#ffffff" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[10, 2, 1]} />
-    </Environment>
-  );
-}
-
 export default function Scene(props: Props) {
   const { tier, active, onContextLost } = props;
   const [degraded, setDegraded] = useState(false);
@@ -139,11 +175,12 @@ export default function Scene(props: Props) {
       aria-hidden
     >
       <color attach="background" args={['#080a0c']} />
-      <PerformanceMonitor ms={500} iterations={8} onDecline={() => { setDegraded(true); setDpr(1); }} flipflops={2} />
+      <FrameBudget onDecline={() => { setDegraded(true); setDpr(1); }} />
       <Backdrop />
       <CameraRig />
+      <ProgressReporter onProgress={props.onProgress} />
       <Suspense fallback={null}>
-        <Studio lite={lite} />
+        <StudioEnv size={lite ? 128 : 256} />
         <Part {...props} />
         <Headline />
         <ReadySignal onReady={props.onReady} />
@@ -152,14 +189,7 @@ export default function Scene(props: Props) {
       <directionalLight position={[-3, 5, -7]} intensity={3.2} color="#e9f0f8" />
       <directionalLight position={[6, -1, -4]} intensity={1.4} color="#d7e2ee" />
       <CursorLight reducedMotion={props.reducedMotion} />
-      {!lite && (
-        <EffectComposer multisampling={4} enableNormalPass={false}>
-          <N8AO aoRadius={0.45} intensity={1.6} distanceFalloff={0.6} quality="medium" />
-          <Bloom mipmapBlur luminanceThreshold={1.5} luminanceSmoothing={0.2} intensity={0.75} radius={0.55} />
-          <ToneMapping mode={ToneMappingMode.AGX} />
-          <Vignette offset={0.32} darkness={0.55} />
-        </EffectComposer>
-      )}
+      {!lite && <Effects />}
     </Canvas>
   );
 }

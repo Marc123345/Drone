@@ -11,7 +11,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const doc = await io.read(new URL('../blender/tronix_drone.glb', import.meta.url).pathname);
 await doc.transform(
   weld(),
-  simplify({ simplifier: MeshoptSimplifier, ratio: 0.75, error: 0.0005 }),
+  simplify({ simplifier: MeshoptSimplifier, ratio: 0.35, error: 0.004 }),
   dedup(), prune(), quantize(),
   meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
 );

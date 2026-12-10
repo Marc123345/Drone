@@ -2,11 +2,12 @@
 
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
-import { useGLTF, Html } from '@react-three/drei';
+import { useFrame, useLoader } from '@react-three/fiber';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Sparks } from './Sparks';
 import { assembly, flight, focus, input, intro, scroll } from './state';
-import { EXPLODED_SPOTS, HARDWARE, HOTSPOTS, MODEL_SCALE, MODEL_URL, PROP_R, PROP_Y, ROTORS, type Hotspot } from './model';
+import { HARDWARE, HOTSPOTS, MODEL_SCALE, MODEL_URL, PROP_R, PROP_Y, ROTORS } from './model';
 import { createGhostMaterial, createPlateMaterial, createSharedUniforms, createSolidMaterial } from './materials';
 
 type Props = {
@@ -37,8 +38,11 @@ function makeBlurTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+// Plain GLTFLoader + meshopt only: drei's useGLTF also bundles Draco and KTX2 loaders this model never uses.
+const withMeshopt = (l: GLTFLoader) => { l.setMeshoptDecoder(MeshoptDecoder); };
+
 function useDrone() {
-  const { scene: source } = useGLTF(MODEL_URL);
+  const { scene: source } = useLoader(GLTFLoader, MODEL_URL, withMeshopt);
   return useMemo(() => {
     // Work on a copy: this setup re-parents and re-materials nodes, so it must never run twice on the cached scene.
     const scene = source.clone(true);
@@ -139,7 +143,7 @@ function useDrone() {
   }, [source]);
 }
 
-export function Part({ exploded, showHotspots, activeHotspot, onHotspot, reducedMotion }: Props) {
+export function Part({ exploded, activeHotspot, reducedMotion }: Props) {
   const d = useDrone();
   const root = useRef<THREE.Group>(null);
   const plate = useRef<THREE.Mesh>(null);
@@ -213,9 +217,6 @@ export function Part({ exploded, showHotspots, activeHotspot, onHotspot, reduced
     }
   });
 
-  const spots = exploded ? EXPLODED_SPOTS : HOTSPOTS;
-  const anchorParts = ['Body', ...Object.keys(HARDWARE)];
-
   return (
     <group ref={root} dispose={null}>
       <Sparks points={d.points} u={d.u} enabled={!reducedMotion} />
@@ -227,38 +228,9 @@ export function Part({ exploded, showHotspots, activeHotspot, onHotspot, reduced
         <primitive object={d.scene} />
         {/* lattice focus anchor (always present for the camera push-in) */}
         <group ref={(el) => { anchors.current.lattice = el; }} position={HOTSPOTS.find((h) => h.id === 'lattice')!.pos} />
-        {showHotspots && anchorParts.map((part) => (
-          <group key={part} ref={part === 'Body' ? undefined : (el) => { anchors.current[part] = el; }}>
-            {spots.filter((h) => h.part === part).map((h) => (
-              <HotspotMarker key={h.id} h={h} active={exploded || activeHotspot === h.id} onToggle={onHotspot} compact={exploded} />
-            ))}
-          </group>
-        ))}
       </group>
     </group>
   );
 }
 
-function HotspotMarker({ h, active, onToggle, compact }: { h: Hotspot; active: boolean; onToggle: (id: string | null) => void; compact?: boolean }) {
-  return (
-    <Html position={h.pos} zIndexRange={[30, 10]} style={{ pointerEvents: 'none' }}>
-      <div className={`hotspot ${active ? 'is-active' : ''} ${h.side === 'left' ? 'left' : ''}`}>
-        <button
-          type="button"
-          className="hotspot-dot"
-          aria-expanded={active}
-          aria-label={compact ? h.title : `${h.title}: ${h.body}`}
-          onClick={() => onToggle(active ? null : h.id)}
-        >
-          <span />
-        </button>
-        <div className="hotspot-card" aria-hidden={!active}>
-          <span className="hotspot-title">{h.title}</span>
-          {!compact && <span className="hotspot-body">{h.body}</span>}
-        </div>
-      </div>
-    </Html>
-  );
-}
-
-useGLTF.preload(MODEL_URL);
+useLoader.preload(GLTFLoader, MODEL_URL, withMeshopt);
