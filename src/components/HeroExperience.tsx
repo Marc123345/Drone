@@ -277,7 +277,16 @@ export default function HeroExperience() {
           </h1>
           <p className="lede">We 3D print drone frames and airframe parts for defense and UAS teams. One-piece designs, fewer fasteners, lighter builds.</p>
           <div className="actions">
-            <a className="btn btn-primary" href={QUOTE_URL}>Start your project <Arrow /></a>
+            <a className="cta" href={QUOTE_URL}>
+              <span className="cta-body">
+                <span className="cta-rim" aria-hidden />
+                <span className="cta-face" aria-hidden />
+                <span className="cta-chev" aria-hidden><Chevrons /></span>
+                <span className="cta-label">Start your project</span>
+                <span className="cta-hatch" aria-hidden><i /><i /><i /></span>
+                <span className="cta-line" aria-hidden />
+              </span>
+            </a>
           </div>
         </div>
 
@@ -286,15 +295,20 @@ export default function HeroExperience() {
             {STEPS.map((st) => (
               <li key={st.n} className="step">
                 <span className="step-bar" aria-hidden><span /></span>
-                <span className="step-head mono"><span className="step-n">{st.n}</span> {st.title}</span>
+                <span className="step-head mono"><span className="step-n"><b>[</b>{st.n}<b>]</b></span> {st.title}</span>
                 <span className="step-body">{st.body}</span>
               </li>
             ))}
           </ol>
           {is3D && !reducedMotion && (
-            <button type="button" className="replay mono" onClick={playBuild} disabled={!ready}>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7" /></svg>
-              Replay
+            <button type="button" className="cta-2 mono" onClick={playBuild} disabled={!ready} aria-label="Replay build">
+              <span className="cta-2-body">
+                <span className="cta-2-face" aria-hidden />
+                <span className="cta-2-accent" aria-hidden />
+                <span className="cta-2-ticks" aria-hidden />
+                <span className="cta-2-label">Replay build</span>
+                <svg className="cta-2-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden><path d="M4 11a8 8 0 1 1 2 6M4 4v7h7" /></svg>
+              </span>
             </button>
           )}
         </div>
@@ -303,10 +317,10 @@ export default function HeroExperience() {
   );
 }
 
-function Arrow() {
+function Chevrons() {
   return (
-    <svg className="arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-      <path d="M5 19 19 5M8 5h11v11" />
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="square" aria-hidden>
+      <path d="M4 6l6 6-6 6M12 6l6 6-6 6" />
     </svg>
   );
 }
